@@ -8,6 +8,15 @@
 // so a failed touch probe on another device cannot advertise front buttons.
 inline constexpr bool deviceHasFrontButtons() { return !CROSSINK_APP_CAP_TOUCH; }
 
+// GrayReader can charge its battery but has neither a fuel gauge nor a wired ADC divider.
+inline constexpr bool deviceShowsBatteryStatus() {
+#if FREEINK_DEVICE_GRAYREADER
+  return false;
+#else
+  return true;
+#endif
+}
+
 // Picco's physical slide switch locks screen input across the whole app.
 // Host tests can exercise this policy without enabling Picco hardware drivers.
 inline constexpr bool deviceUsesGlobalTouchscreenLock() {

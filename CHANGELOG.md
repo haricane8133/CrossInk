@@ -8,6 +8,10 @@
 
 - GrayReader uses differential refresh for ordinary text page turns and full refresh for periodic cleanup, menus, images, and sleep screens.
 
+### Fixed
+
+- Hide the battery indicator on GrayReader, which has no battery level sensor.
+
 ## [v2.0.0] - 2026-11-24
 
 ### Added

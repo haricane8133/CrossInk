@@ -79,6 +79,10 @@ struct ReaderStatusBarConfig {
     return std::any_of(slots.begin(), slots.end(), [item](const auto slot) { return slot == item; });
   }
 
+  constexpr void removeBattery() {
+    std::replace(slots.begin(), slots.end(), ReaderStatusBarItem::Battery, ReaderStatusBarItem::Empty);
+  }
+
   constexpr bool hasTextItems(bool clockAvailable) const {
     return std::any_of(slots.begin(), slots.end(), [clockAvailable](const auto slot) {
       return slot != ReaderStatusBarItem::Empty &&

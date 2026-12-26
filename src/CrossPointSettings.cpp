@@ -20,6 +20,7 @@
 #include <mutex>
 #include <string>
 
+#include "DeviceCapabilities.h"
 #include "I18nKeys.h"
 #include "QuickActions.h"
 #include "SettingsList.h"
@@ -1316,7 +1317,9 @@ bool CrossPointSettings::loadFromBinaryFile() {
 
 ReaderStatusBarConfig CrossPointSettings::readerStatusBar(const ReaderStatusBarPosition position) const {
   std::lock_guard<std::mutex> lock(_mutex);
-  return position == ReaderStatusBarPosition::Top ? topReaderStatusBar : bottomReaderStatusBar;
+  auto config = position == ReaderStatusBarPosition::Top ? topReaderStatusBar : bottomReaderStatusBar;
+  if constexpr (!deviceShowsBatteryStatus()) config.removeBattery();
+  return config;
 }
 
 bool CrossPointSettings::parseReaderStatusBars(JsonVariantConst json, ReaderStatusBarsPayload& config) {

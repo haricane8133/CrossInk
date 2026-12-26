@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "CrossPointSettings.h"
+#include "DeviceCapabilities.h"
 #include "MappedInputManager.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
@@ -40,6 +41,10 @@ enum BarItem {
 constexpr int DISPLAY_BATTERY_ROW = 3;
 constexpr int DISPLAY_TEXT_SIZE_ROW = 4;
 constexpr int ROOT_TEXT_SIZE_ROW = 3;
+
+constexpr int visibleBarItem(const int index, const int batteryRow) {
+  return !deviceShowsBatteryStatus() && index >= batteryRow ? index + 1 : index;
+}
 
 constexpr ReaderStatusBarItem pickerItems[] = {
     ReaderStatusBarItem::Clock,
@@ -184,6 +189,7 @@ void StatusBarSettingsActivity::refreshItemCount() {
                      : view == View::Root
                          ? ROOT_TEXT_SIZE_ROW + 1
                          : (SETTINGS.readerStatusBar(selectedPosition()).centered ? SEPARATOR : CENTER_ITEMS) + 1;
+  if (!deviceShowsBatteryStatus() && (displayContext || view != View::Root)) --visibleItemCount;
   selectedIndex = std::clamp(selectedIndex, 0, visibleItemCount - 1);
 }
 
@@ -276,7 +282,8 @@ void StatusBarSettingsActivity::handleSelection() {
 }
 
 void StatusBarSettingsActivity::openOptionPicker() {
-  if ((displayContext && selectedIndex == DISPLAY_TEXT_SIZE_ROW) ||
+  const int item = visibleBarItem(selectedIndex, displayContext ? DISPLAY_BATTERY_ROW : static_cast<int>(BATTERY_STYLE));
+  if ((displayContext && item == DISPLAY_TEXT_SIZE_ROW) ||
       (!displayContext && view == View::Root && selectedIndex == ROOT_TEXT_SIZE_ROW)) {
     optionPopup.show(StrId::STR_STATUS_BAR_TEXT_SIZE, textSizeNames, 3,
                      displayContext ? SETTINGS.displayStatusBarTextSize : SETTINGS.statusBarTextSize,
@@ -305,7 +312,6 @@ void StatusBarSettingsActivity::openOptionPicker() {
   }
 
   const auto position = selectedPosition();
-  const int item = selectedIndex;
   const auto config = SETTINGS.readerStatusBar(position);
   if (displayContext ? item == DISPLAY_BATTERY_ROW : item == BATTERY_STYLE) {
     const auto current = displayContext ? SETTINGS.displayStatusBar.batteryStyle : config.batteryStyle;
@@ -360,8 +366,11 @@ void StatusBarSettingsActivity::openOptionPicker() {
     requestUpdate();
     return;
   }
-  const auto currentItem = displayContext ? SETTINGS.displayStatusBar.slots[item]
-                                          : config.slots[std::min(item, static_cast<int>(SLOT_RIGHT_3))];
+  auto currentItem = displayContext ? SETTINGS.displayStatusBar.slots[item]
+                                    : config.slots[std::min(item, static_cast<int>(SLOT_RIGHT_3))];
+  if (!deviceShowsBatteryStatus() && currentItem == ReaderStatusBarItem::Battery) {
+    currentItem = ReaderStatusBarItem::Empty;
+  }
   std::vector<std::string> options;
   std::vector<uint8_t> rawValues;
   StrId titleId = displayContext      ? StrId::STR_STATUS_BAR
@@ -370,6 +379,7 @@ void StatusBarSettingsActivity::openOptionPicker() {
   int currentIndex = 0;
   if (item <= SLOT_RIGHT_3) {
     for (const auto choice : pickerItems) {
+      if (!deviceShowsBatteryStatus() && choice == ReaderStatusBarItem::Battery) continue;
       if (displayContext && !validDisplayStatusBarItemValue(static_cast<int>(choice), halClock.isAvailable())) continue;
       if ((choice == ReaderStatusBarItem::Clock || choice == ReaderStatusBarItem::Date) && !halClock.isAvailable())
         continue;
@@ -466,16 +476,21 @@ void StatusBarSettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
   for (int i = 0; i < visibleItemCount; ++i) {
     fui::ListItem row;
     row.actionValue = static_cast<int16_t>(i);
-    if (displayContext && i == DISPLAY_TEXT_SIZE_ROW) {
+    const int item = visibleBarItem(i, displayContext ? DISPLAY_BATTERY_ROW : static_cast<int>(BATTERY_STYLE));
+    if (displayContext && item == DISPLAY_TEXT_SIZE_ROW) {
       row.label = tr(STR_STATUS_BAR_TEXT_SIZE);
       row.value = I18N.get(textSizeNames[std::min<uint8_t>(SETTINGS.displayStatusBarTextSize, 2)]);
-    } else if (displayContext && i == DISPLAY_BATTERY_ROW) {
+      if (!deviceShowsBatteryStatus()) row.sectionHeading = tr(STR_OPTIONS);
+    } else if (displayContext && item == DISPLAY_BATTERY_ROW) {
       row.label = tr(STR_BATTERY);
       row.value = batteryStyleLabel(SETTINGS.displayStatusBar.batteryStyle);
       row.sectionHeading = tr(STR_OPTIONS);
     } else if (displayContext) {
       row.label = i == 0 ? tr(STR_DIR_LEFT) : i == 1 ? tr(STR_CENTER) : tr(STR_DIR_RIGHT);
-      values[i] = itemLabel(SETTINGS.displayStatusBar.slots[i]);
+      const auto slot = SETTINGS.displayStatusBar.slots[i];
+      values[i] = itemLabel(!deviceShowsBatteryStatus() && slot == ReaderStatusBarItem::Battery
+                                ? ReaderStatusBarItem::Empty
+                                : slot);
       row.value = values[i].c_str();
       if (i == 0) row.sectionHeading = tr(STR_LAYOUT);
     } else if (view == View::Root) {
@@ -484,7 +499,6 @@ void StatusBarSettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
                   : i == 3 ? I18N.get(textSizeNames[std::min<uint8_t>(SETTINGS.statusBarTextSize, 2)])
                            : ">";
     } else {
-      const int item = i;
       if (item <= SLOT_RIGHT_3) {
         values[i] = itemLabel(config.slots[item]);
         if (item <= SLOT_LEFT_3) {
@@ -506,6 +520,7 @@ void StatusBarSettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
       } else if (item == PERCENTAGE_FORMAT) {
         row.label = tr(STR_PERCENTAGE_FORMAT);
         row.value = I18N.get(percentageFormatNames[config.percentageFormat]);
+        if (!deviceShowsBatteryStatus()) row.sectionHeading = tr(STR_OPTIONS);
       } else if (item == PROGRESS_BAR) {
         row.label = tr(STR_PROGRESS_BAR);
         row.value = progressModeLabel(config.progressBar);

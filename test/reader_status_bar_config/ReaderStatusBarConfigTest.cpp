@@ -45,6 +45,17 @@ TEST(ReaderStatusBarConfig, EmptySlotsDoNotReserveSpaceAndDuplicatesStayIndepend
   EXPECT_EQ(placement.centerRight, 166);
 }
 
+TEST(ReaderStatusBarConfig, RemovingUnsupportedBatteryPreservesOtherItems) {
+  auto bar = DisplayStatusBarConfig{}.asReaderConfig();
+  bar.slots[ReaderStatusBarConfig::LEFT_FIRST] = ReaderStatusBarItem::Battery;
+  bar.slots[ReaderStatusBarConfig::CENTER] = ReaderStatusBarItem::Clock;
+  bar.removeBattery();
+  EXPECT_FALSE(bar.contains(ReaderStatusBarItem::Battery));
+  EXPECT_FALSE(bar.hasTextItems(false));
+  EXPECT_TRUE(bar.hasTextItems(true));
+  EXPECT_EQ(bar.slots[ReaderStatusBarConfig::CENTER], ReaderStatusBarItem::Clock);
+}
+
 TEST(ReaderStatusBarConfig, LoneSideTitleUsesFreeRowWidth) {
   std::array<int, ReaderStatusBarConfig::SLOT_COUNT> widths{500, 0, 0, 0, 0, 0, 0};
   fitReaderStatusBarSideWidths(widths, 700);
