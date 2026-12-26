@@ -4,6 +4,10 @@
 
 - Add a GrayReader build for the XIAO ESP32-S3 Plus with a 5.76-inch monochrome display, shared SPI microSD, and six buttons (B3/B4 Up/Down, B5/B6 Left/Right).
 
+### Changed
+
+- GrayReader uses differential refresh for ordinary text page turns and full refresh for periodic cleanup, menus, images, and sleep screens.
+
 ## [v2.0.0] - 2026-11-24
 
 ### Added

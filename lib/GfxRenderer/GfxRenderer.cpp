@@ -4,6 +4,9 @@
 #endif
 
 #include <BidiUtils.h>
+#if FREEINK_DEVICE_GRAYREADER
+#include <BoardConfig.h>
+#endif
 #include <BuildScratch.h>
 #include <FontDecompressor.h>
 #include <HalGPIO.h>
@@ -3450,6 +3453,14 @@ size_t GfxRenderer::getBufferSize() const { return frameBufferSize; }
 void GfxRenderer::setReaderRefresh(RefreshContent content) const {
 #ifndef SIMULATOR
   const bool image = content == RefreshContent::Image;
+#if FREEINK_DEVICE_GRAYREADER
+  if (BoardConfig::ACTIVE.board == BoardConfig::Board::GrayReader) {
+    // Differential refresh has only been validated for monochrome text-style
+    // transitions. Keep Image and UI on the known-clean waveform for now.
+    display.setReaderRefresh(!image && content != RefreshContent::Ui);
+    return;
+  }
+#endif
   // Some drivers combine grayscale only in reader mode, collapsing one image shade.
   // EEGO combines in both modes and uses the tone hint to keep both shades.
   const bool checkReaderOnlyWaveform = image && !combinesGrayscaleBase();
