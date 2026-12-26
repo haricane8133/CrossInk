@@ -34,6 +34,45 @@ TaskHandle_t captureTask = nullptr;
 std::atomic<bool> stopRequested{false};
 bool captureEnabled = false;  // Main-task owned; the ISR only signals semaphores.
 
+#if FREEINK_DEVICE_GRAYREADER
+// Bring-up trace: sample the physical inputs separately from the decoder so
+// uncommanded input can be traced to a pin or to firmware. Log only on main.
+struct RawKeyTrace {
+  uint32_t startedMs = 0;
+  uint32_t maxLowMs = 0;
+  uint32_t releaseCount = 0;
+};
+std::array<RawKeyTrace, 6> rawTrace;
+uint8_t traceDown = 0;
+
+uint8_t readGrayReaderKeys() {
+  const auto& input = BoardConfig::ACTIVE.input;
+  // KEYTRACE labels follow physical B1–B6, not InputManager's logical order.
+  const int8_t pins[] = {input.back, input.confirm, input.up, input.down, input.left, input.right};
+  uint8_t down = 0;
+  for (size_t k = 0; k < rawTrace.size(); ++k) {
+    if (digitalRead(pins[k]) == LOW) down |= 1u << k;
+  }
+  return down;
+}
+
+void traceGrayReaderKeys(uint8_t down, uint32_t now) {
+  const uint8_t changed = down ^ traceDown;
+  for (size_t k = 0; k < rawTrace.size(); ++k) {
+    const uint8_t mask = 1u << k;
+    if (!(changed & mask)) continue;
+    auto& key = rawTrace[k];
+    if (down & mask) {
+      key.startedMs = now;
+    } else {
+      key.maxLowMs = std::max(key.maxLowMs, now - key.startedMs);
+      ++key.releaseCount;
+    }
+  }
+  traceDown = down;
+}
+#endif
+
 void IRAM_ATTR onInputChange(void*) {
   BaseType_t taskWoken = pdFALSE;
   xSemaphoreGiveFromISR(wakeSignal, &taskWoken);
@@ -132,7 +171,13 @@ void captureButtons(void*) {
     uint32_t heldMs, powerMs;
     const uint8_t raw = sampleButtons(pulses, heldMs, powerMs);
     const uint32_t now = millis();
+#if FREEINK_DEVICE_GRAYREADER
+    const uint8_t physical = readGrayReaderKeys();
+#endif
     portENTER_CRITICAL(&bufferMux);
+#if FREEINK_DEVICE_GRAYREADER
+    traceGrayReaderKeys(physical, now);
+#endif
     const bool changed = buttonBuffer.sample(raw, now, heldMs, powerMs);
     buttonBuffer.pulse(pulses, heldMs, now);
     const bool debouncing = buttonBuffer.debouncing();
@@ -140,9 +185,9 @@ void captureButtons(void*) {
     portEXIT_CRITICAL(&bufferMux);
     if (changed || pulses) xSemaphoreGive(wakeSignal);
     const bool analog = BoardConfig::ACTIVE.inputStyle == BoardConfig::InputStyle::XteinkAdcLadder;
-    const bool sharedHeld = BoardConfig::ACTIVE.inputStyle == BoardConfig::InputStyle::DigitalConfirmPowerHold &&
-                            captureDecoder.isPowerButtonPhysicallyPressed();
-    const uint32_t waitMs = debouncing || (analog && held) ? 2 : analog || sharedHeld || wakePins == 0 ? 10 : 250;
+    const bool sharedActive = BoardConfig::ACTIVE.inputStyle == BoardConfig::InputStyle::DigitalConfirmPowerHold &&
+                              (captureDecoder.isPowerButtonPhysicallyPressed() || captureDecoder.isDebouncePending());
+    const uint32_t waitMs = debouncing || (analog && held) ? 2 : analog || sharedActive || wakePins == 0 ? 10 : 250;
     const TickType_t ticks = pdMS_TO_TICKS(waitMs);
     xSemaphoreTake(sampleSignal, ticks > 0 ? ticks : 1);
   }
@@ -278,7 +323,24 @@ ButtonInputBuffer::Frame InputWake::takeFrame() {
   portENTER_CRITICAL(&bufferMux);
   const auto frame = buttonBuffer.take(millis());
   const auto lost = buttonBuffer.lostEdges();
+#if FREEINK_DEVICE_GRAYREADER
+  const auto raw = rawTrace;
+  const uint8_t down = traceDown;
+#endif
   portEXIT_CRITICAL(&bufferMux);
+#if FREEINK_DEVICE_GRAYREADER
+  if (frame.pressed || frame.released) {
+    LOG_INF("KEYTRACE", "frame=%lu accepted +%02x -%02x held=%lu raw=%02x", static_cast<unsigned long>(frame.timestamp),
+            frame.pressed, frame.released, static_cast<unsigned long>(frame.heldMs), down);
+  }
+  static std::array<uint32_t, 6> lastCount{};
+  for (size_t k = 0; k < raw.size(); ++k) {
+    if (raw[k].releaseCount == lastCount[k]) continue;
+    lastCount[k] = raw[k].releaseCount;
+    LOG_INF("KEYTRACE", "B%u physical pulses=%lu longest=%lums", static_cast<unsigned>(k + 1),
+            static_cast<unsigned long>(raw[k].releaseCount), static_cast<unsigned long>(raw[k].maxLowMs));
+  }
+#endif
   if (lost != reportedLost) {
     LOG_ERR("INPUT", "Button FIFO exceeded %u frames (%lu edges lost)",
             static_cast<unsigned>(ButtonInputBuffer::CAPACITY), static_cast<unsigned long>(lost));

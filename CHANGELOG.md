@@ -1,3 +1,9 @@
+## Unreleased
+
+### Added
+
+- Add a GrayReader build for the XIAO ESP32-S3 Plus with a 5.76-inch monochrome display, shared SPI microSD, and six buttons (B3/B4 Up/Down, B5/B6 Left/Right).
+
 ## [v2.0.0] - 2026-11-24
 
 ### Added

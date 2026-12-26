@@ -156,7 +156,10 @@ def get_hardware_version(project_dir, pioenv):
         if os.environ.get('CROSSINK_RELEASE_VERSION')
         else get_crossink_version(project_dir)
     )
-    device_suffix = {'sticky': '-sticky', 'x4-pro': '-x4-pro', 'x4-classic': '-x4-classic', 'picco': '-picco', 'eego_a4': '-eego_a4'}[pioenv]
+    device_suffix = {
+        'sticky': '-sticky', 'x4-pro': '-x4-pro', 'x4-classic': '-x4-classic',
+        'picco': '-picco', 'eego_a4': '-eego_a4', 'grayreader': '-grayreader',
+    }[pioenv]
     return f'{base_version}{device_suffix}'
 
 
@@ -200,7 +203,7 @@ def inject_version(env):
         ('CROSSINK_GIT_DIRTY', f'\\"{get_git_dirty(project_dir)}\\"'),
     ]
 
-    if pioenv in {'default', 'sticky', 'x4-pro', 'x4-classic', 'picco', 'eego_a4'}:
+    if pioenv in {'default', 'sticky', 'x4-pro', 'x4-classic', 'picco', 'eego_a4', 'grayreader'}:
         version_string = get_hardware_version(project_dir, pioenv)
         if os.environ.get('CROSSINK_RC_HASH'):
             print(f'CrossInk RC build version: {version_string}')

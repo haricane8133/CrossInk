@@ -1463,7 +1463,9 @@ void setup() {
   // Sticky shares Confirm and Power on one GPIO. Emit Power first so the
   // configured shortcut wins; MappedInputManager mirrors it back to Confirm
   // only on screens that explicitly allow the fallback.
-  gpio.setSharedConfirmPowerShortPressEmitsPower(true);
+  // On GrayReader the shared button is the only physical Confirm key; a short
+  // press must confirm directly, even on screens that don't mirror Power.
+  gpio.setSharedConfirmPowerShortPressEmitsPower(!FREEINK_DEVICE_GRAYREADER);
   powerManager.begin();
 #if FREEINK_DEVICE_PICCO
   powerManager.restoreBatteryAfterSleep(usbSleepWake);
@@ -1539,10 +1541,10 @@ void setup() {
     case HalGPIO::WakeupReason::PowerButton:
       break;
     case HalGPIO::WakeupReason::AfterUSBPower:
-#if FREEINK_DEVICE_EEGO_A4
-      // Native-USB resets after flashing can report POWERON. Keep A4 awake
-      // so a flash or USB Drive exit cannot immediately send it back to sleep.
-      LOG_INF("BOOT", "AfterUSBPower route: continuing EEGO A4 boot");
+#if FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_GRAYREADER
+      // Native-USB resets after flashing can report POWERON. Keep wired-USB
+      // bring-up and the A4's USB Drive exit from immediately going to sleep.
+      LOG_INF("BOOT", "AfterUSBPower route: continuing boot");
       break;
 #endif
       LOG_INF("BOOT", "AfterUSBPower route: returning to sleep");
